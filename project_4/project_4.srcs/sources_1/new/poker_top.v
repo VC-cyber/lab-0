@@ -65,17 +65,13 @@ module poker_top (
     wire [3:0] odds_an;
     wire [6:0] odds_seg;
     wire odds_dp;
-    // SW14: optional equity instead of outright win probability.
     probability_display odds_display (
         .clk(clk), .ready(ready),
         .percent_tenths(sw[14] ? equity_tenths : win_tenths),
         .an(odds_an), .seg(odds_seg), .dp(odds_dp)
     );
 
-    // Pmod SSD across JB and JC: continuously show the active number of players.
-    // Unlike the Basys 3 display, Pmod SSD segments are ACTIVE HIGH.
-    // Because there can only be 1-6 players, one digit is enough.
-    reg [6:0] player_segments;  // {G,F,E,D,C,B,A}
+    reg [6:0] player_segments;
     always @(*) begin
         case (num_players)
             3'd1: player_segments = 7'b0000110;
@@ -88,13 +84,8 @@ module poker_top (
         endcase
     end
 
-    // J1 (JB7-10) drives A-D; J2 (JC7-10) drives E-G and digit select.
-    // Digit-select 0 enables one of the two SSD digits.
     assign ssd[6:0] = player_segments;
     assign ssd[7]   = 1'b0;
-
-    // SW15 -> player display, SW3 -> edit card display.
-    // Both OFF -> live Monte Carlo winning percentage.
     assign an  = (sw[15] || sw[3]) ? input_an : odds_an;
     assign seg = (sw[15] || sw[3]) ? input_seg : odds_seg;
     assign dp  = (sw[15] || sw[3]) ? 1'b1 : odds_dp;
