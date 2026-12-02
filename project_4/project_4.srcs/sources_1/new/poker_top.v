@@ -10,7 +10,8 @@ module poker_top (
     output wire [6:0] led,
     output wire [3:0] an,
     output wire [6:0] seg,
-    output wire dp
+    output wire dp,
+    output wire [7:0] ssd // [0:3] J1 on JB7-10, [4:7] J2 on JC7-10
 );
     wire [5:0] hole1, hole2;
     wire [5:0] board1, board2, board3, board4, board5;
@@ -70,6 +71,27 @@ module poker_top (
         .percent_tenths(sw[14] ? equity_tenths : win_tenths),
         .an(odds_an), .seg(odds_seg), .dp(odds_dp)
     );
+
+    // Pmod SSD across JB and JC: continuously show the active number of players.
+    // Unlike the Basys 3 display, Pmod SSD segments are ACTIVE HIGH.
+    // Because there can only be 1-6 players, one digit is enough.
+    reg [6:0] player_segments;  // {G,F,E,D,C,B,A}
+    always @(*) begin
+        case (num_players)
+            3'd1: player_segments = 7'b0000110;
+            3'd2: player_segments = 7'b1011011;
+            3'd3: player_segments = 7'b1001111;
+            3'd4: player_segments = 7'b1100110;
+            3'd5: player_segments = 7'b1101101;
+            3'd6: player_segments = 7'b1111101;
+            default: player_segments = 7'b0000000;
+        endcase
+    end
+
+    // J1 (JB7-10) drives A-D; J2 (JC7-10) drives E-G and digit select.
+    // Digit-select 0 enables one of the two SSD digits.
+    assign ssd[6:0] = player_segments;
+    assign ssd[7]   = 1'b0;
 
     // SW15 -> player display, SW3 -> edit card display.
     // Both OFF -> live Monte Carlo winning percentage.
