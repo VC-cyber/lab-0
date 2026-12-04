@@ -1,34 +1,16 @@
 `timescale 1ns / 1ps
-// ============================================================================
-// POKER ENGINE - ALL ODDS CALCULATION MODULES IN ONE FILE
-// Add this ONE file as a Design Source in Vivado.
-// Contains 3 modules: hand_evaluator, simulation_engine, probability_display.
-// Required memory files: noflush7.mem, flush7.mem, hash_offsets.mem
-// ============================================================================
-
-// =====================================================================
-// HAND EVALUATOR: base-5 rank counts, perfect hash and ROMs
-// =====================================================================
-// Exact seven-card evaluator. One evaluation takes ~37 clocks at 100 MHz.
-// Card codes: 1=A spades, 2=2 spades, ... 13=K spades;
-//             14=A hearts ... 26=K hearts; ... 52=K clubs.
-// strength: 1 = strongest possible, 7462 = weakest.
-//
-// The rank counters are exactly the 13 base-5 digits of the rank key:
-// base5_key = sum(rank_count[r] * 5^(12-r)), r=0(A) .. 12(2).
-// A small table compresses those base-5 digits into a 0..49204 ROM address.
 module hand_evaluator (
     input wire clk,
     input wire rst,
     input wire start,
-    input wire [41:0] cards,       // {card6,card5,...,card0}, each 6 bits
+    input wire [41:0] cards,
     output reg done,
     output reg [12:0] strength,
     output reg [30:0] base5_key   // debugging/educational: base-5 encoding
 );
-    reg [2:0] rank_count [0:12]; // Ace, K, Q, ... 2
+    reg [2:0] rank_count [0:12];
     reg [2:0] suit_count [0:3];
-    reg [12:0] suit_mask [0:3]; // mask bit 12 = A, bit 0 = 2
+    reg [12:0] suit_mask [0:3];
 
     reg [2:0] card_index;
     reg [3:0] rank_index;
@@ -56,7 +38,6 @@ module hand_evaluator (
         $readmemh("flush7.mem", flush_rom);
     end
 
-    // Select one of the seven cards.
     reg [5:0] current_card;
     always @(*) begin
         case (card_index)
@@ -71,8 +52,6 @@ module hand_evaluator (
         endcase
     end
 
-    // Convert 1..52 to one suit and rank in 1..13 (A=1, K=13).
-    // These are constants and subtractors; no division or modulus hardware.
     reg [1:0] suit;
     reg [3:0] rank_in_suit;
     reg [3:0] rank_order;
@@ -120,8 +99,6 @@ module hand_evaluator (
         endcase
     end
 
-    // At each rank, the offset counts all lexicographically smaller
-    // 7-card rank-count patterns with the same prefix.
     wire [9:0] offset_address = rank_index * 10'd40 +
                                 remaining * 10'd5 + rank_count[rank_index];
     reg [15:0] offset_value;
@@ -223,13 +200,6 @@ module hand_evaluator (
     end
 endmodule
 
-// =====================================================================
-// MONTE CARLO ENGINE: randomized deals and 2–6 player comparison
-// =====================================================================
-// Monte Carlo Texas Hold'em odds engine, 2..6 players including hero.
-// Draws random unknown cards without replacement and uses ONE evaluator.
-// NUM_SIMS=10000 gives at most ~+/- 1 percentage point sampling uncertainty
-// (95% confidence, assuming independent nearly-uniform simulations).
 module simulation_engine #(
     parameter NUM_SIMS = 10000
 )(
@@ -241,11 +211,9 @@ module simulation_engine #(
     input wire [2:0] num_players,
     output reg ready,
     output reg busy,
-    output reg [9:0] win_tenths,    // 0..1000 represents 0.0..100.0%
-    output reg [9:0] equity_tenths  // ties share pot, also 0..1000
+    output reg [9:0] win_tenths,
+    output reg [9:0] equity_tenths
 );
-    // Number of active opponents: num_players - 1 (at most 5).
-    // Max draw slots: 5 community + 10 opponent cards = 15.
     reg [5:0] sim_board [0:4];
     reg [5:0] opp_cards [0:9];
     reg [51:0] used_cards;
@@ -272,7 +240,6 @@ module simulation_engine #(
     reg [31:0] win_dividend;
     reg [31:0] equity_dividend;
 
-    // Used-card bitmap of all known cards, including hero's two cards.
     reg [51:0] known_mask;
     always @(*) begin
         known_mask = 0;
@@ -285,7 +252,6 @@ module simulation_engine #(
         if (board5 != 0) known_mask[board5 - 1] = 1'b1;
     end
 
-    // Known community-card slot selected by draw_index.
     reg [5:0] known_board_card;
     always @(*) begin
         case (draw_index)
@@ -298,8 +264,6 @@ module simulation_engine #(
         endcase
     end
 
-    // Xorshift32 generator. Rejection sampling makes accepted 0..51
-    // card IDs approximately uniform; the used-card mask avoids duplicates.
     reg [31:0] rng, free_counter;
     wire [31:0] x1 = rng ^ (rng << 13);
     wire [31:0] x2 = x1 ^ (x1 >> 17);
@@ -318,7 +282,6 @@ module simulation_engine #(
         end
     end
 
-    // Exactly one shared hand evaluator.
     reg eval_start;
     reg [41:0] eval_cards;
     wire eval_done;
@@ -330,8 +293,6 @@ module simulation_engine #(
         .done(eval_done), .strength(eval_score), .base5_key(base5_key)
     );
 
-    // Select the two cards belonging to the player being evaluated.
-    // player_index=0 is our hero; 1..5 are random opponents.
     reg [5:0] player_card1, player_card2;
     always @(*) begin
         if (player_index == 0) begin
@@ -343,7 +304,6 @@ module simulation_engine #(
         end
     end
 
-    // 60 is divisible by 1,2,3,4,5,6 -> integer tie accounting.
     reg [6:0] pot_points;
     always @(*) begin
         pot_points = 0;
@@ -384,7 +344,6 @@ module simulation_engine #(
             for (k=0;k<5;k=k+1) sim_board[k] <= 0;
             for (k=0;k<10;k=k+1) opp_cards[k] <= 0;
         end else if (start) begin
-            // Restart immediately after any saved-card or player-count change.
             ready <= 0;
             busy <= 0;
             eval_start <= 0;
@@ -392,9 +351,8 @@ module simulation_engine #(
             wins <= 0;
             equity_points <= 0;
             if (hole1 == 0 || hole2 == 0 || num_players == 0) begin
-                state <= IDLE; // Need both private cards before simulating.
+                state <= IDLE;
             end else if (num_players == 1) begin
-                // Everyone else has folded: automatically 100% winner.
                 win_tenths <= 1000;
                 equity_tenths <= 1000;
                 ready <= 1;
@@ -419,14 +377,12 @@ module simulation_engine #(
                 end
                 DEAL: begin
                     if (draw_index == (5 + 2*(num_players-1))) begin
-                        // Board and opponents are complete.
                         player_index <= 0;
                         best_score <= 13'h1FFF;
                         best_count <= 0;
                         hero_is_best <= 0;
                         state <= EVAL_START;
                     end else if (draw_index < 5 && known_board_card != 0) begin
-                        // This revealed community card is already present.
                         draw_index <= draw_index + 1'b1;
                     end else if (candidate < 52 && !used_cards[candidate]) begin
                         used_cards[candidate] <= 1'b1;
@@ -473,9 +429,6 @@ module simulation_engine #(
                         state <= INIT_DEAL;
                 end
                 FINISH: begin
-                    // Fixed-point percent in tenths, rounded to nearest.
-                    // Instead of a big combinational divider, use a simple
-                    // repeated subtraction divider over ~0..1000 cycles.
                     win_dividend <= wins * 1000 + NUM_SIMS/2;
                     equity_dividend <= equity_points * 1000 + 30*NUM_SIMS;
                     win_tenths <= 0;
@@ -505,15 +458,10 @@ module simulation_engine #(
     end
 endmodule
 
-// =====================================================================
-// PERCENTAGE DISPLAY: multiplexed 7-segment output
-// =====================================================================
-// Four-digit seven-segment display: 42.5 means 42.5%.
-// Decimal point is active LOW (Basys 3 DP pin V7).
 module probability_display (
     input wire clk,
     input wire ready,
-    input wire [9:0] percent_tenths, // 0..1000
+    input wire [9:0] percent_tenths,
     output reg [3:0] an,
     output reg [6:0] seg,
     output reg dp
@@ -536,7 +484,7 @@ module probability_display (
                 2'b01: begin
                     an = 4'b1101;
                     LED_BCD = (percent_tenths / 10) % 10;
-                    dp = 1'b0; // Dot after the whole-percent digits.
+                    dp = 1'b0;
                 end
                 2'b10: begin
                     if (percent_tenths >= 100) begin
