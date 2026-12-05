@@ -11,7 +11,7 @@ module poker_top (
     output wire [3:0] an,
     output wire [6:0] seg,
     output wire dp,
-    output wire [7:0] ssd // [0:3] J1 on JB7-10, [4:7] J2 on JC7-10
+    output wire [7:0] ssd
 );
     wire [5:0] hole1, hole2;
     wire [5:0] board1, board2, board3, board4, board5;
@@ -19,7 +19,7 @@ module poker_top (
     wire [3:0] input_an;
     wire [6:0] input_seg;
 
-    // This is your previously tested input module, unchanged.
+
     inputs game_inputs (
         .clk(clk), .btnR(btnR), .btnC(btnC), .btnL(btnL),
         .sw(sw), .col(col), .row(row),
@@ -30,8 +30,7 @@ module poker_top (
         .led(led), .an(input_an), .seg(input_seg)
     );
 
-    // Detect committed card changes and folds. This does not react to
-    // half-typed numbers, only when the saved values actually change.
+
     wire [44:0] all_inputs = {num_players,
                                board5,board4,board3,board2,board1,
                                hole2,hole1};
