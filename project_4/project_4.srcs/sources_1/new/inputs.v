@@ -1,11 +1,5 @@
 `timescale 1ns / 1ps
 
-// SW[2:0]: select card slot (0-6)
-// SW3: edit cards (two digits, then E; D deletes)
-// SW15: set/show number of players (one digit 2-6, then E)
-// btnL: one player folds
-// btnC: new game: clear cards, restore original number of players
-// btnR: full reset: clear cards, start with 2 players
 module inputs #(
     parameter SCAN_CYCLES = 100000,
     parameter DEBOUNCE_FRAMES = 3,
@@ -23,7 +17,6 @@ module inputs #(
     output reg [3:0] an,
     output reg [6:0] seg
 );
-    // Keypad reader: a one-clock key_pressed pulse on each keypress.
     wire [3:0] key;
     wire key_pressed;
     keypad_reader #(.SCAN_CYCLES(SCAN_CYCLES),
@@ -32,7 +25,6 @@ module inputs #(
         .col(col), .row(row), .key(key), .key_pressed(key_pressed)
     );
 
-    // Seven cards. Zero means the slot is empty.
     reg [5:0] cards [0:6];
     assign hole1  = cards[0];
     assign hole2  = cards[1];
@@ -50,7 +42,6 @@ module inputs #(
     assign led[5] = (cards[5] != 0);
     assign led[6] = (cards[6] != 0);
 
-    // Debounce btnL so one press counts as exactly one fold.
     reg left_ff1, left_ff2, left_stable;
     reg [20:0] left_counter;
     wire left_pressed = left_ff2 && !left_stable &&
@@ -75,13 +66,13 @@ module inputs #(
         end
     end
 
-    reg [2:0] original_players; // Saved starting player count
+    reg [2:0] original_players;
     wire [2:0] slot = sw[2:0];
     reg [2:0] old_slot;
     reg old_edit, old_player_mode;
-    reg [1:0] digits;          // Number of card digits entered: 0, 1, or 2
+    reg [1:0] digits;
     reg [3:0] tens, ones;
-    reg player_pending;       // One player-count digit has been typed
+    reg player_pending;
     reg [3:0] player_digit;
     integer i;
 
@@ -100,7 +91,6 @@ module inputs #(
             player_pending <= 0;
             player_digit <= 0;
         end else if (btnC) begin
-            // New game: remember original_players; undo every fold.
             for (i = 0; i < 7; i = i + 1)
                 cards[i] <= 0;
             num_players <= original_players;
@@ -117,20 +107,18 @@ module inputs #(
             if (left_pressed && num_players > 1)
                 num_players <= num_players - 1;
 
-            // Changing modes or selecting a new card cancels unfinished typing.
             if (sw[15] != old_player_mode ||
                 (!sw[15] && (sw[3] != old_edit || slot != old_slot))) begin
                 digits <= 0;
                 player_pending <= 0;
             end else if (key_pressed) begin
                 if (sw[15]) begin
-                    // SW15 overrides SW3: one digit + E sets player count.
                     case (key)
                         2,3,4,5,6: begin
                             player_digit <= key;
                             player_pending <= 1;
                         end
-                        14: begin       // E: save starting number of players
+                        14: begin 
                             if (player_pending) begin
                                 original_players <= player_digit[2:0];
                                 num_players <= player_digit[2:0];
@@ -141,7 +129,6 @@ module inputs #(
                         default: ;
                     endcase
                 end else if (sw[3] && slot < 7) begin
-                    // Existing two-digit card entry.
                     case (key)
                         0,1,2,3,4,5,6,7,8,9: begin
                             if (digits == 0) begin
@@ -152,12 +139,12 @@ module inputs #(
                                 digits <= 2;
                             end
                         end
-                        14: begin     // E: save selected card
+                        14: begin 
                             if (digits == 2)
                                 cards[slot] <= tens * 10 + ones;
                             digits <= 0;
                         end
-                        13: begin     // D: delete selected card
+                        13: begin
                             cards[slot] <= 0;
                             digits <= 0;
                         end
@@ -168,8 +155,6 @@ module inputs #(
         end
     end
 
-    // SW15: show active players, or a digit being entered.
-    // SW3 (when SW15 is off): show the selected card / card-entry preview.
     reg [3:0] show_tens, show_ones;
     reg tens_on, ones_on;
     always @(*) begin
@@ -197,7 +182,7 @@ module inputs #(
         end
     end
 
-    // Display refresh: same style as the stopwatch project.
+
     reg [15:0] refresh_counter;
     reg [3:0] LED_BCD;
     always @(posedge clk or posedge btnR) begin
@@ -209,7 +194,7 @@ module inputs #(
         an = 4'b1111;
         LED_BCD = 0;
         if (sw[15]) begin
-            an = 4'b1110;              // Only rightmost digit for players
+            an = 4'b1110; 
             LED_BCD = show_ones;
         end else if (sw[3]) begin
             if (!refresh_counter[15] && ones_on) begin
