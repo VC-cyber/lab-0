@@ -1,6 +1,5 @@
 `timescale 1ns / 1ps
 
-// Physical Basys 3 pin interface. All card values remain INSIDE the FPGA.
 module poker_top (
     input wire clk,
     input wire btnR, btnC, btnL,
